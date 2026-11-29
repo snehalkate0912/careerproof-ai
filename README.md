@@ -5,7 +5,11 @@
 CareerProof AI is an AI-powered career guide for students. It compares your skills with a real job description, finds the gaps, and builds a proof-based roadmap where every phase ends with visible proof like a GitHub project, live demo or resume bullet.
 
 🔗 **Live Demo:** https://careerproof-ai-7skx.onrender.com
-🎥 **Demo Video:** YOUR_VIDEO_LINK
+🎥 **Demo Video:** https://drive.google.com/file/d/14S0p4uBe4YoPsEjXhfeKAJuB23Ku2i4G/view?usp=sharing
+
+
+
+
 
 > Note: The app is hosted on a free plan, so the first load may take up to 60 seconds.
 
