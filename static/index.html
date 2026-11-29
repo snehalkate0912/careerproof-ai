@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CareerProof AI</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:Arial,sans-serif;background:#f4f6fb;margin:0;color:#1f2937}
+  header{background:#4f46e5;color:#fff;padding:24px;text-align:center}
+  header h1{margin:0 0 6px}
+  .wrap{max-width:900px;margin:20px auto;padding:0 14px}
+  .card{background:#fff;border-radius:12px;padding:18px;margin-bottom:16px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+  label{display:block;font-weight:bold;margin:10px 0 4px}
+  input,textarea,select{width:100%;padding:10px;border:1px solid #d1d5db;border-radius:8px;font-size:14px}
+  button{background:#4f46e5;color:#fff;border:0;padding:12px 20px;border-radius:8px;font-size:15px;cursor:pointer;margin-top:12px}
+  button:disabled{opacity:.6}
+  .row{display:flex;gap:12px}.row>div{flex:1}
+  .bar{background:#e5e7eb;border-radius:8px;height:12px;overflow:hidden}
+  .bar i{display:block;height:100%;background:#4f46e5}
+  .bar i.req{background:#f59e0b}
+  .score{font-size:48px;font-weight:bold;color:#4f46e5}
+  .item{border:1px solid #e5e7eb;border-radius:8px;padding:10px}
+  .task{display:block;font-weight:normal;margin:4px 0}
+  .task input{width:auto;margin-right:8px}
+  .proof{background:#eef2ff;padding:8px;border-radius:8px;margin:8px 0}
+  .tag{display:inline-block;background:#fee2e2;color:#991b1b;padding:4px 10px;border-radius:20px;margin:3px;font-size:13px}
+  #loading{display:none;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>CareerProof AI</h1>
+  <div>Don’t just plan your career — prove you’re ready.</div>
+</header>
+
+<div class="wrap">
+  <div class="card">
+    <h2>Your Profile</h2>
+    <div class="row">
+      <div><label>Year / Course</label><input id="year" placeholder="B.Sc. Computer Science, Year 3"></div>
+      <div><label>Target Goal</label><input id="goal" placeholder="Full Stack Developer"></div>
+    </div>
+    <label>Interests</label><input id="interests" placeholder="Web development, AI">
+    <label>Current Skills</label><input id="skills" placeholder="Python, HTML, CSS, JavaScript, MySQL">
+    <label>Paste a real job description (optional)</label>
+    <textarea id="jd" rows="4" placeholder="Paste a job ad for your dream role here"></textarea>
+    <div class="row">
+      <div><label>Hours per week</label><input id="hours" type="number" value="10"></div>
+      <div><label>Weeks</label><input id="weeks" type="number" value="12"></div>
+    </div>
+    <button id="go" onclick="analyze()">Analyze my Career</button>
+  </div>
+
+  <div id="loading">⏳ AI is analyzing your profile...</div>
+  <div id="out"></div>
+</div>
+
+<script>
+const STATE = {done:{}, total:0, data:null};
+const val = id => document.getElementById(id).value.trim();
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function analyze(){
+  const body = {
+    year: val("year"), interests: val("interests"), skills: val("skills"),
+    goal: val("goal"), hours: +val("hours") || 10, weeks: +val("weeks") || 12,
+    job_description: val("jd")
+  };
+  if(!body.goal || !body.skills){ alert("Please fill Skills and Target Goal"); return; }
+  document.getElementById("go").disabled = true;
+  document.getElementById("loading").style.display = "block";
+  document.getElementById("out").innerHTML = "";
+  try{
+    const res = await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    if(!res.ok){ const e = await res.json(); throw new Error(e.detail || "Server error"); }
+    STATE.data = await res.json(); STATE.done = {};
+    render(STATE.data);
+  }catch(e){
+    document.getElementById("out").innerHTML = `<div class="card">❌ Error: ${esc(e.message)}</div>`;
+  }
+  document.getElementById("go").disabled = false;
+  document.getElementById("loading").style.display = "none";
+}
+
+function render(d){
+  let total = 0;
+  (d.roadmap||[]).forEach(r => total += (r.tasks||[]).length);
+  STATE.total = total;
+
+  let h = `<div class="card"><h2>1. Readiness Score</h2>
+    <div class="score">${esc(d.readiness_score)}/100</div><p>${esc(d.summary)}</p></div>`;
+
+  h += `<div class="card"><h2>2. Skill Gap</h2>` +
+    (d.skills||[]).map(s => `<div style="margin-bottom:10px"><b>${esc(s.name)}</b>
+      <small> (you: ${esc(s.current)}% · needed: ${esc(s.required)}%)</small>
+      <div class="bar"><i style="width:${+s.current||0}%"></i></div>
+      <div class="bar" style="margin-top:3px"><i class="req" style="width:${+s.required||0}%"></i></div></div>`).join("") +
+    ((d.missing_requirements||[]).length ? `<h3>Missing requirements</h3>` +
+      d.missing_requirements.map(m => `<span class="tag">${esc(m)}</span>`).join("") : "") + `</div>`;
+
+  h += `<div class="card"><h2>3. Proof-Based Roadmap</h2>
+    <b>Progress: <span id="pct">0%</span></b><div class="bar"><i id="pbar" style="width:0%"></i></div><br>` +
+    (d.roadmap||[]).map((r,i) => `<div class="item" style="margin-bottom:12px">
+      <b>${esc(r.timeline)}: ${esc(r.focus)}</b>
+      <p>${esc(r.activity)}</p>
+      <div class="proof"><b>Proof:</b> ${esc(r.proof || "Complete the tasks and add your GitHub/demo link")}</div>` +
+      (r.tasks||[]).map((t,j) => {
+        const k = i+"-"+j;
+        return `<label class="task"><input type="checkbox" onchange="toggle('${k}',this.checked)">${esc(t)}</label>`;
+      }).join("") + `</div>`).join("") + `</div>`;
+
+  h += `<div class="card"><h2>4. Projects</h2>` +
+    (d.projects||[]).map(p => `<div class="item" style="margin-bottom:8px"><b>${esc(p.title)}</b>
+      <p>${esc(p.description)}</p><small>Tech: ${esc(p.tech)}</small></div>`).join("") + `</div>`;
+
+  h += `<div class="card"><h2>5. Interview Practice</h2>
+    <label>Choose a question</label>
+    <select id="q">${(d.interview_questions||[]).map(q => `<option>${esc(q)}</option>`).join("")}</select>
+    <label>Your answer</label><textarea id="ans" rows="4" placeholder="Type your answer..."></textarea>
+    <button onclick="feedback()">Get AI Feedback</button>
+    <div id="fb" style="margin-top:12px"></div></div>`;
+
+  h += `<div class="card"><h2>6. Resume-Ready Achievements</h2>
+    <p>Copy these into your resume after completing the roadmap.</p>` +
+    (d.resume_bullets||[]).map(b => `<div class="item" style="margin-bottom:8px">• ${esc(b)}</div>`).join("") + `</div>`;
+
+  document.getElementById("out").innerHTML = h;
+}
+
+function toggle(k, checked){
+  STATE.done[k] = checked;
+  const n = Object.values(STATE.done).filter(Boolean).length;
+  const p = STATE.total ? Math.round(n*100/STATE.total) : 0;
+  document.getElementById("pct").textContent = p + "%";
+  document.getElementById("pbar").style.width = p + "%";
+}
+
+async function feedback(){
+  const answer = val("ans"), box = document.getElementById("fb");
+  if(!answer){ alert("Write your answer first"); return; }
+  box.innerHTML = "⏳ Evaluating...";
+  try{
+    const res = await fetch("/api/feedback",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({goal:val("goal"), question:document.getElementById("q").value, answer})});
+    if(!res.ok){ const e = await res.json(); throw new Error(e.detail || "Server error"); }
+    const f = await res.json();
+    box.innerHTML = `<div class="item"><b>Score: ${esc(f.score)}/10</b>
+      <p>✅ ${esc(f.strengths)}</p><p>🔧 ${esc(f.improvements)}</p>
+      <p><b>Better answer:</b> ${esc(f.better_answer)}</p></div>`;
+  }catch(e){ box.innerHTML = "❌ Error: " + esc(e.message); }
+}
+</script>
+</body>
+</html>
