@@ -8,7 +8,7 @@ from google import genai
 
 load_dotenv()
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-MODELS = ["gemini-4-hydrogen", "gemini-4-neon"]
+MODELS = ["gemini-4-hydrogen"]
 
 app = FastAPI(title="CareerProof AI")
 
@@ -73,8 +73,8 @@ Return ONLY valid JSON:
 
 
 def ask(prompt: str):
-    last_error = None
-    for attempt in range(3):
+    errors = []
+    for attempt in range(2):
         for m in MODELS:
             try:
                 r = client.models.generate_content(
@@ -84,10 +84,10 @@ def ask(prompt: str):
                 )
                 return json.loads(r.text)
             except Exception as e:
-                last_error = e
-                time.sleep(2)
-    raise HTTPException(status_code=500, detail=str(last_error))
-
+                errors.append(f"{m}: {str(e)[:200]}")
+                if "429" not in str(e):
+                    time.sleep(2)
+    raise HTTPException(status_code=500, detail=" | ".join(errors))
 
 @app.post("/api/analyze")
 def analyze(p: Profile):
